@@ -181,13 +181,13 @@ class ImageSaveWithMetadata:
                 "extension": (['png', 'jpeg', 'webp'],),
                 "steps": ("INT", {"default": 20, "min": 1, "max": 10000}),
                 "cfg": ("FLOAT", {"default": 8.0, "min": 0.0, "max": 100.0}),
-                "modelname": (folder_paths.get_filename_list("checkpoints"),),
+                "modelname": (folder_paths.get_filename_list("checkpoints") + folder_paths.get_filename_list("diffusion_models"),),
                 "sampler_name": (comfy.samplers.KSampler.SAMPLERS,),
                 "scheduler": (comfy.samplers.KSampler.SCHEDULERS,),
             },
             "optional": {
-                "positive": ("STRING", {"default": 'unknown', "multiline": True}),
-                "negative": ("STRING", {"default": 'unknown', "multiline": True}),
+                "positive": ("STRING", {"default": 'unknown', "multiline": False}),
+                "negative": ("STRING", {"default": 'unknown', "multiline": False}),
                 "seed_value": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff}),
                 "width": ("INT", {"default": 512, "min": 1, "max": MAX_RESOLUTION, "step": 8}),
                 "height": ("INT", {"default": 512, "min": 1, "max": MAX_RESOLUTION, "step": 8}),
@@ -213,9 +213,18 @@ class ImageSaveWithMetadata:
                    lossless_webp, width, height, counter, filename, path, extension, time_format, prompt=None, extra_pnginfo=None):
         filename = make_filename(filename, seed_value, modelname, counter, time_format)
         path = make_pathname(path, seed_value, modelname, counter, time_format)
+        
+        # Try checkpoints first, then diffusion_models
         ckpt_path = folder_paths.get_full_path("checkpoints", modelname)
+        if ckpt_path is None:
+            ckpt_path = folder_paths.get_full_path("diffusion_models", modelname)
+
         basemodelname = parse_name(modelname)
-        modelhash = calculate_sha256(ckpt_path)[:10]
+        if ckpt_path is None:
+            modelhash = "unknown"
+        else:
+            modelhash = calculate_sha256(ckpt_path)[:10]
+            
         comment = f"{handle_whitespace(positive)}\nNegative prompt: {handle_whitespace(negative)}\nSteps: {steps}, Sampler: {sampler_name}{f'_{scheduler}' if scheduler != 'normal' else ''}, CFG Scale: {cfg}, Seed: {seed_value}, Size: {width}x{height}, Model hash: {modelhash}, Model: {basemodelname}, Version: ComfyUI"
         output_path = os.path.join(self.output_dir, path)
 
