@@ -20,15 +20,30 @@ def parse_name(ckpt_name):
     return filename
 
 
-def calculate_sha256(file_path):
-    sha256_hash = hashlib.sha256()
+HASH_CACHE_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "model_hashes.json")
 
+
+def calculate_sha256(file_path):
+    # Hashing a multi-GB model takes seconds, so hashes are cached on disk keyed by path, size and mtime.
+    stat = os.stat(file_path)
+    key = f"{file_path}|{stat.st_size}|{stat.st_mtime_ns}"
+    cache = {}
+    if os.path.isfile(HASH_CACHE_PATH):
+        with open(HASH_CACHE_PATH, encoding="utf-8") as f:
+            cache = json.load(f)
+    if key in cache:
+        return cache[key]
+
+    sha256_hash = hashlib.sha256()
     with open(file_path, "rb") as f:
-        # Read the file in chunks to avoid loading the entire file into memory
-        for byte_block in iter(lambda: f.read(4096), b""):
+        for byte_block in iter(lambda: f.read(16 * 1024 * 1024), b""):
             sha256_hash.update(byte_block)
 
-    return sha256_hash.hexdigest()
+    cache = {k: v for k, v in cache.items() if not k.startswith(file_path + "|")}
+    cache[key] = sha256_hash.hexdigest()
+    with open(HASH_CACHE_PATH, "w", encoding="utf-8") as f:
+        json.dump(cache, f, indent=1)
+    return cache[key]
 
 
 def handle_whitespace(string: str):
